@@ -12,7 +12,7 @@ import java.util.Base64
 class WazeCodecTest {
     private val policeFixture = hex("ca3e31a2a9012d0a2b121608021a12a806b88ed0c5ffffffffff01b006a0cee4111a082080e2cfaa0648023207616c6572742d31")
     private val unlistedHazardFixture = hex("ca3e2aa2a901260a241210080610e7071a09a80600b006a0cee4111a082080e2cfaa064802320668617a617264")
-    private val loginSuccessFixture = hex("ca3e0dcaab01090a0708c0c40718b424")
+    private val loginSuccessFixture = hex("ca3e11caab010d0a0b08c0c4071a0434363630")
 
     @Test fun parsesRawBatchAlertAndConvertsReportSeconds() {
         val parsed = WazeCodec.parse(policeFixture, nowMillis = 1_700_000_100_000L)
