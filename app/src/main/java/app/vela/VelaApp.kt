@@ -171,6 +171,8 @@ class VelaApp : Application(), coil.ImageLoaderFactory {
         DynamicColor.init(this)
         AppLocale.init(this) // resolve the app language (system default) → drives the nav-text locale
         Traffic.init(this)
+        app.vela.ui.WazeAlerts.init(this)
+        app.vela.ui.map.WazeFeed.init(this)
         TransitLayer.init(this)
         app.vela.ui.BikeShareLayer.init(this) // bike-share stations, off by default (SPEC 8)
         app.vela.ui.BikeShareTrips.init(this) // bike-share trips in transit directions, off by default (SPEC 8)

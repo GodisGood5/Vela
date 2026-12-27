@@ -33,6 +33,8 @@ Set 2026-10-07.
 5. F-Droid's own catalog. The official catalog builds every app from source and cannot take
    the prebuilt voice runtime (sherpa-onnx) or the prebuilt Cronet. The work is a build
    flavor that compiles or leaves out each of them, and reproducible output. Not started.
+6. Verify Waze alerts end to end on a phone. The opt-in client, codec tests and map layer are
+   built, but the offline tests do not establish that Waze authentication or the feed works.
 
 Traffic incidents from official feeds (issue #688; Germany's Autobahn API, Mobilithek and the
 Hamburg traffic feed in issue #833) are out of this list. They belong in a sister project beside

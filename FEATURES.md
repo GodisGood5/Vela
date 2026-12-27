@@ -43,6 +43,7 @@ What Vela Maps does today, one line per feature. How each one works is in [SPEC.
 - "Bike share" in Layers shows bike-share stations with their free bikes from street zoom. Tap
   one for its free docks. The counts come from Transitous and refresh every minute.
 - Traffic lights, stop signs, railway crossings and speed humps show at close zoom.
+- Read-only Waze police, crash and hazard alerts show on the map after one-time consent; the feature is off by default and sends no reports or confirmations.
 - "House numbers" sets how far out numbers show. "Fill missing buildings" draws buildings the map
   lacks.
 - A blue dot with a heading cone, or a wide circle when the fix is approximate.

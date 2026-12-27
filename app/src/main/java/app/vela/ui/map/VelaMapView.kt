@@ -858,6 +858,10 @@ private val paintedRoadsHttp by lazy { okhttp3.OkHttpClient() }
 @Composable
 fun VelaMapView(
     styleUri: String,
+    wazeAlerts: List<app.vela.core.net.waze.WazeAlert> = emptyList(),
+    wazeEnabled: Boolean = false,
+    wazeLocation: LatLng? = null,
+    onWazeMapVisible: (Boolean) -> Unit = {},
     myLocation: LatLng?,
     myBearing: Float?,
     myAccuracyM: Float? = null,
@@ -1037,6 +1041,20 @@ fun VelaMapView(
     dpadController: MapDpadController? = null, // key-driven pan/zoom/select for D-pad-only devices (docs/dpad.md)
     modifier: Modifier = Modifier,
 ) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, onWazeMapVisible) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) onWazeMapVisible(true)
+            if (event == Lifecycle.Event.ON_STOP) onWazeMapVisible(false)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) onWazeMapVisible(true)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            onWazeMapVisible(false)
+        }
+    }
+    LaunchedEffect(wazeLocation) { WazeFeed.setLocation(wazeLocation) }
     // The Bike tab's expanded bike-share trip draws like a transit preview (SPEC 8, Bike share in
     // directions). It comes from a holder because MapScreen takes no new parameter; the view
     // model empties the holder whenever the Bike tab is not on screen. While it is open the bike
@@ -1528,6 +1546,10 @@ fun VelaMapView(
         }
     }
     var styleRef by remember { mutableStateOf<Style?>(null) }
+    LaunchedEffect(styleRef, wazeAlerts, wazeEnabled) {
+        val style = styleRef ?: return@LaunchedEffect
+        WazeLayer.update(style, if (wazeEnabled) wazeAlerts else emptyList())
+    }
     val navPuck = remember { NavPuck() }
     // Bumped when the nav ticker restarts with a fresh fix in hand: the recomposition takes that fix
     // as new and engages the puck on it (see the restart in the nav ticker's effect).
@@ -4583,7 +4605,6 @@ fun VelaMapView(
         }
     }
 
-    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         mapView.onStart()
         mapView.onResume()

@@ -3792,6 +3792,10 @@ private fun MapSurface(
         state.travelMode != app.vela.core.model.TravelMode.TRANSIT && state.activeRoute != null
     VelaMapView(
         styleUri = mapStyleUri,
+        wazeAlerts = state.wazeAlerts,
+        wazeEnabled = app.vela.ui.WazeAlerts.enabled.value,
+        wazeLocation = state.myLocation,
+        onWazeMapVisible = vm::setWazeMapVisible,
         myLocation = state.myLocation,
         myBearing = state.myBearing,
         // Coarse-only permission always means a vague position, even before a fresh fix

@@ -594,6 +594,16 @@ Not reachable without a key or a login. Each was probed and settled:
 - Review "helpful" counts, which are zero for logged-out sessions.
 - EV charger detail beyond the type marker, the recently-opened badge, and live incidents
   (Google serves binary vector tiles; Waze's feed is reCAPTCHA-gated).
+- Waze's read-only driver-alert RT endpoints are a separate surface from that reCAPTCHA-gated
+  live-map GeoRSS feed. Its register, login, handshake and command sequence follows observed
+  reference-client behavior, not documentation from Waze. Host geography and some ClientInfo
+  field numbers are assumptions; offline codec tests check the supplied field-number schema and
+  do not establish that authentication or the feed works end to end.
+  The opt-in poller runs only while the map is started, every 45 to 75 seconds, through a
+  separate OkHttp client. It keeps a pass in app preferences, allows at most two registrations
+  per UTC day, and rotates the pass once per day. It queries three nested boxes based on
+  0.018° by 0.015°. Police, crash and road-closed alerts expire after 45 minutes; supported
+  hazards expire after 30 minutes. Any alert with no thumbs-up expires after 10 minutes.
 - A full session's review feed from a native request (3.7).
 
 ### 3.5 Shared-list import

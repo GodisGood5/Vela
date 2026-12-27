@@ -27,6 +27,7 @@ import app.vela.ui.dpadHighlight // D-pad-only operation (docs/dpad.md)
 @Composable
 internal fun PrivacySettingsScreen(vm: app.vela.ui.map.MapViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
+    var wazeConsentOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     SettingsScaffold(stringResource(R.string.settings_privacy), onBack) { topRow ->
         Spacer(Modifier.height(4.dp))
         PageIntro(stringResource(R.string.settings_data_privacy_hint))
@@ -91,6 +92,7 @@ internal fun PrivacySettingsScreen(vm: app.vela.ui.map.MapViewModel, onBack: () 
                         modifier = Modifier.dpadHighlight(androidx.compose.material3.ButtonDefaults.filledTonalShape),
                         onClick = {
                             rot.startNewNow(context)
+                            app.vela.ui.map.WazeFeed.forgetPass()
                             android.widget.Toast.makeText(context, context.getString(R.string.settings_google_session_done), android.widget.Toast.LENGTH_SHORT).show()
                         },
                     ) { Text(stringResource(R.string.settings_google_session_now)) }
@@ -101,6 +103,34 @@ internal fun PrivacySettingsScreen(vm: app.vela.ui.map.MapViewModel, onBack: () 
                     onCheckedChange = { app.vela.web.GoogleTelemetry.set(context, it) },
                     hint = stringResource(R.string.settings_block_google_telemetry_hint),
                 )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SettingsGroup {
+            app.vela.ui.settings.ToggleRow(
+                label = stringResource(R.string.settings_waze_alerts),
+                checked = app.vela.ui.WazeAlerts.enabled.value,
+                onCheckedChange = { enabled ->
+                    if (!enabled) app.vela.ui.WazeAlerts.setEnabled(context, false)
+                    else if (app.vela.ui.WazeAlerts.consented.value) app.vela.ui.WazeAlerts.setEnabled(context, true)
+                    else wazeConsentOpen = true
+                },
+                hint = stringResource(R.string.settings_waze_alerts_hint),
+            )
+        }
+        if (wazeConsentOpen) {
+            app.vela.ui.VelaDialog(
+                onDismissRequest = { wazeConsentOpen = false },
+                title = stringResource(R.string.settings_waze_consent_title),
+                confirmText = stringResource(R.string.settings_waze_consent_accept),
+                onConfirm = {
+                    app.vela.ui.WazeAlerts.consentAndEnable(context)
+                    wazeConsentOpen = false
+                },
+                dismissText = stringResource(android.R.string.cancel),
+                onDismiss = { wazeConsentOpen = false },
+            ) {
+                Text(stringResource(R.string.settings_waze_consent), style = MaterialTheme.typography.bodyMedium)
             }
         }
         MapsLinksGroup()
