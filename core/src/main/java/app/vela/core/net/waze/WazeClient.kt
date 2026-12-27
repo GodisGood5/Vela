@@ -132,31 +132,33 @@ class WazeDailyRotation(private val store: WazeStore, private val rotate: () -> 
     }
 }
 
-/** Coarse 1 km grid cell with a 250 m hysteresis band to prevent boundary flapping. */
+/** Coarse 1 km grid cell center with a 250 m hysteresis band to prevent boundary flapping. */
 class LocationCloak(seed: Long) {
     private val random = Random(seed)
+    private val latitudeGridOffsetM = random.nextDouble() * 1000.0
+    private val longitudeGridOffsetM = random.nextDouble() * 1000.0
     private var cellLat: Double? = null
     private var cellLng: Double? = null
-    private var jitterLat = 0.0
-    private var jitterLng = 0.0
 
     fun apply(point: LatLng): LatLng {
         val currentLat = cellLat
         val currentLng = cellLng
         val latMeters = 111_320.0
         val lngMeters = (111_320.0 * kotlin.math.cos(Math.toRadians(point.lat))).coerceAtLeast(1.0)
-        val centerLat = currentLat ?: kotlin.math.round(point.lat * latMeters / 1000.0) * 1000.0 / latMeters
-        val centerLng = currentLng ?: kotlin.math.round(point.lng * lngMeters / 1000.0) * 1000.0 / lngMeters
+        val centerLat = currentLat ?: cellCenter(point.lat, latMeters, latitudeGridOffsetM)
+        val centerLng = currentLng ?: cellCenter(point.lng, lngMeters, longitudeGridOffsetM)
         val distance = kotlin.math.hypot(
             (point.lat - centerLat) * latMeters,
             (point.lng - centerLng) * lngMeters,
         )
         if (currentLat == null || currentLng == null || distance > 750.0) {
-            cellLat = kotlin.math.round(point.lat * latMeters / 1000.0) * 1000.0 / latMeters
-            cellLng = kotlin.math.round(point.lng * lngMeters / 1000.0) * 1000.0 / lngMeters
-            jitterLat = (random.nextDouble() - 0.5) * 1000.0 / latMeters
-            jitterLng = (random.nextDouble() - 0.5) * 1000.0 / lngMeters
+            cellLat = cellCenter(point.lat, latMeters, latitudeGridOffsetM)
+            cellLng = cellCenter(point.lng, lngMeters, longitudeGridOffsetM)
         }
-        return LatLng((cellLat ?: centerLat) + jitterLat, (cellLng ?: centerLng) + jitterLng)
+        return LatLng(cellLat ?: centerLat, cellLng ?: centerLng)
     }
+
+    private fun cellCenter(coordinate: Double, metersPerDegree: Double, gridOffsetM: Double): Double =
+        (kotlin.math.round((coordinate * metersPerDegree - gridOffsetM) / 1000.0) * 1000.0 + gridOffsetM) /
+            metersPerDegree
 }

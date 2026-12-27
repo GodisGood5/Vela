@@ -3,6 +3,7 @@ package app.vela.core.net.waze
 import app.vela.core.model.LatLng
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,8 +14,8 @@ class WazeCodecTest {
     private val unlistedHazardFixture = hex("ca3e2aa2a901260a241210080610e7071a09a80600b006a0cee4111a082080e2cfaa064802320668617a617264")
     private val loginSuccessFixture = hex("ca3e0dcaab01090a0708c0c40718b424")
 
-    @Test fun parsesWrappedAlertAndConvertsReportSeconds() {
-        val parsed = WazeCodec.parse(listOf(proto(policeFixture)), nowMillis = 1_700_000_100_000L)
+    @Test fun parsesRawBatchAlertAndConvertsReportSeconds() {
+        val parsed = WazeCodec.parse(policeFixture, nowMillis = 1_700_000_100_000L)
         val alert = parsed.alerts.single()
         assertEquals("alert-1", alert.uuid)
         assertEquals(WazeAlert.Kind.POLICE, alert.kind)
@@ -25,28 +26,97 @@ class WazeCodecTest {
 
     @Test fun keepsPoliceWithoutSubtypeAndDropsUnlistedHazardSubtype() {
         val parsed = WazeCodec.parse(
-            listOf(proto(policeFixture), proto(unlistedHazardFixture)),
+            combineBatches(policeFixture, unlistedHazardFixture),
             nowMillis = 1_700_000_100_000L,
         )
         assertEquals(listOf("alert-1"), parsed.alerts.map { it.uuid })
     }
 
     @Test fun stripsRemovalPrefixFromRawCommand() {
-        val parsed = WazeCodec.parse(listOf(proto(hex("ca3e128a7d0f526d416c6572742c6162632d313233"))))
+        val parsed = WazeCodec.parse(hex("ca3e128a7d0f526d416c6572742c6162632d313233"))
         assertEquals(setOf("abc-123"), parsed.removals)
     }
 
     @Test fun classifiesRetry504AsTransientAndReloginDescriptionAsExpired() {
-        val retry = WazeCodec.parse(listOf(proto(hex("ca3e119a7d0ea8f704f803b2f704055265747279")))).failure
-        val expired = WazeCodec.parse(listOf(proto(hex("ca3e139a7d10a8f7049303b2f7040772656c6f67696e")))).failure
+        val retry = WazeCodec.parse(hex("ca3e119a7d0ea8f704f803b2f704055265747279")).failure
+        val expired = WazeCodec.parse(hex("ca3e139a7d10a8f7049303b2f7040772656c6f67696e")).failure
         assertTrue(retry is WazeCodec.Failure.Transient)
         assertTrue(expired is WazeCodec.Failure.Relogin)
     }
 
     @Test fun parsesLoginSessionAndSecret() {
-        val auth = WazeCodec.parseLogin(listOf(proto(loginSuccessFixture)))
+        val auth = WazeCodec.parseLogin(loginSuccessFixture)
         assertEquals(123456L, auth?.first)
         assertEquals("4660", auth?.second)
+    }
+
+    @Test fun clientInfoUsesTheSuppliedFieldNumbers() {
+        val position = LatLng(37.5, -121.5)
+        val info = WazeWire.read(WazeCodec.clientInfo(testDevice, position))
+        assertEquals(234L, WazeWire.first(info, 1)?.value)
+        assertNull(WazeWire.first(info, 2))
+        assertEquals(WazeConstants.VERSION, WazeWire.string(WazeWire.first(info, 3)))
+        assertNotNull(WazeWire.first(info, 4))
+        assertEquals("maker", WazeWire.string(WazeWire.first(info, 5)))
+        assertEquals("model", WazeWire.string(WazeWire.first(info, 6)))
+        assertEquals(100L, WazeWire.first(info, 8)?.value)
+        assertEquals(100L, WazeWire.first(info, 9)?.value)
+        assertEquals("1", WazeWire.string(WazeWire.first(info, 11)))
+        assertEquals("en", WazeWire.string(WazeWire.first(info, 16)))
+        assertEquals("install", WazeWire.string(WazeWire.first(info, 17)))
+        assertEquals(50L, WazeWire.first(info, 18)?.value)
+        assertEquals(1L, WazeWire.first(info, 19)?.value)
+        assertEquals(2, WazeWire.first(WazeWire.nested(WazeWire.first(info, 24)), 1)?.value?.toInt())
+        assertEquals("en", WazeWire.string(WazeWire.first(info, 25)))
+        assertEquals("session", WazeWire.string(WazeWire.first(info, 26)))
+        assertEquals(0L, WazeWire.first(info, 28)?.value)
+        assertEquals(5L, WazeWire.first(info, 31)?.value)
+        assertNull(WazeWire.first(info, 12))
+    }
+
+    @Test fun registrationAndLoginContainClientInfoAndExpectedElements() {
+        val pos = LatLng(37.0, -122.0)
+        val registration = WazeCodec.registerLines(testDevice, pos)
+        assertEquals(
+            listOf(WazeConstants.FieldNumber.CLIENT_INFO, WazeConstants.FieldNumber.REGISTER),
+            registration.map(::requestElementNumber),
+        )
+        val login = WazeCodec.loginLines(testDevice, pos, "user", "pass")
+        assertEquals(
+            listOf(
+                WazeConstants.FieldNumber.CLIENT_INFO,
+                WazeConstants.FieldNumber.LOGIN_REQUEST,
+                WazeConstants.FieldNumber.REPORT_ADS_SETTING,
+            ),
+            login.map(::requestElementNumber),
+        )
+        val loginRequest = requestElement(login[1])
+        val reason = WazeWire.first(loginRequest, 3)
+        assertEquals(0L, reason?.value)
+    }
+
+    @Test fun handshakeUsesRawCommandsAndQueriesOnlyMapDisplayedBoxes() {
+        val position = LatLng(37.0, -122.0)
+        val view = doubleArrayOf(36.9, -122.2, 37.1, -121.8, 12.0)
+        val handshake = WazeCodec.handshakeLines(position, view)
+        assertEquals("SeeMe,1,2,T,T,T,1,-1,1,7", handshake[0])
+        assertEquals("SetMood,1", handshake[1])
+        assertEquals("Location,-122.0,37.0", handshake[2])
+        assertTrue(handshake[3].startsWith("MapDisplayed,"))
+
+        val queries = WazeCodec.queryLines(view)
+        assertEquals(3, queries.size)
+        assertTrue(queries.all { it.startsWith("MapDisplayed,") })
+        val spans = queries.map { line ->
+            val fields = line.split(',')
+            Pair(fields[3].toDouble() - fields[1].toDouble(), fields[6].toDouble() - fields[2].toDouble())
+        }
+        assertEquals(0.036, spans[0].first, 0.000001)
+        assertEquals(0.030, spans[0].second, 0.000001)
+        assertEquals(spans[0].first / 2, spans[1].first, 0.000001)
+        assertEquals(spans[0].second / 2, spans[1].second, 0.000001)
+        assertEquals(spans[0].first / 4, spans[2].first, 0.000001)
+        assertEquals(spans[0].second / 4, spans[2].second, 0.000001)
     }
 
     @Test fun uidHeaderIsBase64Protobuf() {
@@ -87,6 +157,7 @@ class WazeCodecTest {
         val first = cloak.apply(LatLng(37.0, -122.0))
         val smallMove = cloak.apply(LatLng(37.0001, -122.0))
         val farMove = cloak.apply(LatLng(37.02, -122.0))
+        assertTrue(first != LatLng(37.0, -122.0))
         assertEquals(first, smallMove)
         assertTrue(first != farMove)
     }
@@ -98,7 +169,26 @@ class WazeCodecTest {
         assertEquals("rt-xlb-row.waze.com", WazeConstants.host(LatLng(48.8, 2.3)))
     }
 
-    private fun proto(bytes: ByteArray) = "ProtoBase64," + Base64.getEncoder().encodeToString(bytes)
+    private fun requestElementNumber(line: String): Int = WazeWire.all(
+        WazeWire.read(Base64.getDecoder().decode(line.removePrefix("ProtoBase64,"))),
+        WazeConstants.FieldNumber.BATCH_ELEMENT,
+    ).single().let { WazeWire.read(it.bytes!!).single().number }
+
+    private fun requestElement(line: String): List<WazeWire.Field> {
+        val batch = WazeWire.read(Base64.getDecoder().decode(line.removePrefix("ProtoBase64,")))
+        val element = WazeWire.all(batch, WazeConstants.FieldNumber.BATCH_ELEMENT).single()
+        return WazeWire.read(element.bytes!!).single().let { WazeWire.nested(it) }
+    }
+
+    private fun combineBatches(vararg batches: ByteArray): ByteArray {
+        val out = WazeWire.Writer()
+        batches.forEach { batch ->
+            WazeWire.all(WazeWire.read(batch), WazeConstants.FieldNumber.BATCH_ELEMENT)
+                .forEach { element -> out.message(WazeConstants.FieldNumber.BATCH_ELEMENT, element.bytes!!) }
+        }
+        return out.build()
+    }
+
     private fun hex(value: String) = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 

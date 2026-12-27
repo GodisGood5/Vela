@@ -22,6 +22,11 @@ object WazeCodec {
 
     fun registerLine(): String = protoLine(WazeConstants.FieldNumber.REGISTER, byteArrayOf())
 
+    fun registerLines(device: Device, lastPosition: LatLng): List<String> = listOf(
+        protoLine(WazeConstants.FieldNumber.CLIENT_INFO, clientInfo(device, lastPosition)),
+        registerLine(),
+    )
+
     fun registerSuccessful(username: String, password: String): ByteArray =
         WazeWire.Writer()
             .string(1, username)
@@ -30,8 +35,14 @@ object WazeCodec {
 
     fun loginRequest(username: String, password: String): ByteArray {
         val credential = WazeWire.Writer().string(1, username).string(2, password).build()
-        return WazeWire.Writer().message(1, credential).int32(3, 1).build()
+        return WazeWire.Writer().message(1, credential).int32(3, 0).build()
     }
+
+    fun loginLines(device: Device, lastPosition: LatLng, username: String, password: String): List<String> = listOf(
+        protoLine(WazeConstants.FieldNumber.CLIENT_INFO, clientInfo(device, lastPosition)),
+        protoLine(WazeConstants.FieldNumber.LOGIN_REQUEST, loginRequest(username, password)),
+        protoLine(WazeConstants.FieldNumber.REPORT_ADS_SETTING, WazeWire.Writer().int32(1, 0).build()),
+    )
 
     fun uidHeader(sessionId: Long, secret: String): String {
         val uid = WazeWire.Writer().int64(1, sessionId).string(2, secret).build()
@@ -39,115 +50,99 @@ object WazeCodec {
     }
 
     fun clientInfo(device: Device, lastPosition: LatLng): ByteArray {
-        // Field ids for ClientInfo are inferred from the reference client; Waze does not publish
-        // this message schema. Values and the observed display submessage are kept in one place.
         val display = WazeWire.Writer().int32(1, 2).int32(2, device.widthPx).int32(3, device.heightPx).build()
         return WazeWire.Writer()
             .int32(1, 234)
-            .string(2, WazeConstants.VERSION)
-            .message(3, coordinate(lastPosition))
-            .string(4, device.manufacturer)
-            .string(5, device.model)
-            .string(6, device.osVersion)
-            .string(7, device.locale)
-            .string(8, device.installationId)
-            .int32(9, 50)
-            .int32(10, 1)
+            .string(3, WazeConstants.VERSION)
+            .message(4, coordinate(lastPosition))
+            .string(5, device.manufacturer)
+            .string(6, device.model)
+            .int32(8, device.widthPx)
+            .int32(9, device.heightPx)
+            .string(11, device.osVersion)
+            .string(16, device.locale)
+            .string(17, device.installationId)
+            .int32(18, 50)
+            .int32(19, 1)
             .message(24, display)
-            .string(12, "en")
-            .string(13, device.sessionUuid)
-            .int64(14, device.currentTimeMillis)
-            .int32(15, 5)
+            .string(25, "en")
+            .string(26, device.sessionUuid)
+            .int64(28, device.currentTimeMillis)
+            .int32(31, 5)
             .build()
     }
 
-    fun handshakeLines(device: Device, lastPosition: LatLng): List<String> = listOf(
-        protoLine(WazeConstants.FieldNumber.CLIENT_INFO, clientInfo(device, lastPosition)),
-        protoLine(WazeConstants.FieldNumber.REPORT_ADS_SETTING, WazeWire.Writer().int32(1, 0).build()),
+    fun handshakeLines(location: LatLng, view: DoubleArray): List<String> = listOf(
+        "SeeMe,1,2,T,T,T,1,-1,1,7",
+        "SetMood,1",
+        "Location,${location.lng},${location.lat}",
+        mapDisplayed(view, 1.0),
     )
 
-    fun queryLines(view: DoubleArray, location: LatLng): List<String> {
+    fun queryLines(view: DoubleArray): List<String> {
         require(view.size >= 4)
-        val out = ArrayList<String>(12)
-        for (factor in doubleArrayOf(1.0, 0.5, 0.25)) {
-            val centerLat = (view[0] + view[2]) / 2
-            val centerLng = (view[1] + view[3]) / 2
-            val south = centerLat - 0.018 / 2 * factor
-            val north = centerLat + 0.018 / 2 * factor
-            val west = centerLng - 0.015 / 2 * factor
-            val east = centerLng + 0.015 / 2 * factor
-            out += "SeeMe,1,2,T,T,T,1,-1,1,7"
-            out += "SetMood,1"
-            out += "Location,${location.lng},${location.lat}"
-            val corners = doubleArrayOf(west, south, east, south, east, north, west, north)
-            out += "MapDisplayed,${corners.joinToString(",")},${(west + east) / 2},${(south + north) / 2},67186,${corners.joinToString(",")}"
-        }
-        return out
+        return doubleArrayOf(1.0, 0.5, 0.25).map { mapDisplayed(view, it) }
     }
 
-    fun parse(lines: Iterable<String>, nowMillis: Long = System.currentTimeMillis()): Parsed {
+    fun parse(batchBytes: ByteArray, nowMillis: Long = System.currentTimeMillis()): Parsed {
         val alerts = LinkedHashMap<String, WazeAlert>()
         val removals = LinkedHashSet<String>()
         var failure: Failure? = null
-        for (line in lines) {
-            if (line.startsWith("RmAlert,")) {
-                line.removePrefix("RmAlert,").takeIf(String::isNotBlank)?.let(removals::add)
-                continue
+        val batchFields = try {
+            WazeWire.read(batchBytes)
+        } catch (_: IllegalArgumentException) {
+            return Parsed(emptyList(), emptySet(), Failure.Other("Malformed Waze protobuf reply"))
+        }
+        for (batchElement in WazeWire.all(batchFields, WazeConstants.FieldNumber.BATCH_ELEMENT)) {
+            val element = runCatching { WazeWire.nested(batchElement) }.getOrNull() ?: continue
+            val old = WazeWire.string(WazeWire.first(element, WazeConstants.FieldNumber.OLD_COMMAND))
+            if (old?.startsWith("RmAlert,") == true) {
+                old.removePrefix("RmAlert,").takeIf(String::isNotBlank)?.let(removals::add)
             }
-            if (!line.startsWith("ProtoBase64,")) continue
-            val bytes = try {
-                Base64.getDecoder().decode(line.removePrefix("ProtoBase64,"))
-            } catch (_: IllegalArgumentException) {
-                failure = failure ?: Failure.Other("Malformed Waze base64 reply")
-                continue
+            WazeWire.first(element, WazeConstants.FieldNumber.ERROR)?.let { err ->
+                failure = failure ?: classifyError(WazeWire.nested(err))
             }
-            val batchFields = try {
-                WazeWire.read(bytes)
-            } catch (_: IllegalArgumentException) {
-                failure = failure ?: Failure.Other("Malformed Waze protobuf reply")
-                continue
+            val login = WazeWire.first(element, WazeConstants.FieldNumber.LOGIN_RESPONSE)
+            if (login != null) {
+                val loginError = WazeWire.first(WazeWire.nested(login), 2)
+                if (loginError != null) {
+                    val msg = WazeWire.first(WazeWire.nested(loginError), 2)?.value?.toString().orEmpty()
+                    failure = failure ?: Failure.PassRejected(msg.ifBlank { "Waze login rejected the pass" })
+                }
             }
-            for (batchElement in WazeWire.all(batchFields, WazeConstants.FieldNumber.BATCH_ELEMENT)) {
-                val element = runCatching { WazeWire.nested(batchElement) }.getOrNull() ?: continue
-                val old = WazeWire.string(WazeWire.first(element, WazeConstants.FieldNumber.OLD_COMMAND))
-                if (old?.startsWith("RmAlert,") == true) {
-                    old.removePrefix("RmAlert,").takeIf(String::isNotBlank)?.let(removals::add)
-                }
-                WazeWire.first(element, WazeConstants.FieldNumber.ERROR)?.let { err ->
-                    failure = failure ?: classifyError(WazeWire.nested(err))
-                }
-                val login = WazeWire.first(element, WazeConstants.FieldNumber.LOGIN_RESPONSE)
-                if (login != null) {
-                    val loginError = WazeWire.first(WazeWire.nested(login), 2)
-                    if (loginError != null) {
-                        val msg = WazeWire.first(WazeWire.nested(loginError), 2)?.value?.toString().orEmpty()
-                        failure = failure ?: Failure.PassRejected(msg.ifBlank { "Waze login rejected the pass" })
-                    }
-                }
-                val addAction = WazeWire.first(element, WazeConstants.FieldNumber.ADD_ALERT_ACTION) ?: continue
-                val realtime = WazeWire.first(WazeWire.nested(addAction), 1) ?: continue
-                parseAlert(WazeWire.nested(realtime))?.let { alert ->
-                    if (alert.isVisible(nowMillis)) alerts[alert.uuid] = alert
-                }
+            val addAction = WazeWire.first(element, WazeConstants.FieldNumber.ADD_ALERT_ACTION) ?: continue
+            val realtime = WazeWire.first(WazeWire.nested(addAction), 1) ?: continue
+            parseAlert(WazeWire.nested(realtime))?.let { alert ->
+                if (alert.isVisible(nowMillis)) alerts[alert.uuid] = alert
             }
         }
         removals.forEach(alerts::remove)
         return Parsed(alerts.values.toList(), removals, failure)
     }
 
-    fun parseLogin(lines: Iterable<String>): Pair<Long, String>? {
-        for (line in lines) {
-            if (!line.startsWith("ProtoBase64,")) continue
-            val bytes = runCatching { Base64.getDecoder().decode(line.removePrefix("ProtoBase64,")) }.getOrNull() ?: continue
-            val elements = runCatching { WazeWire.all(WazeWire.read(bytes), WazeConstants.FieldNumber.BATCH_ELEMENT) }.getOrNull() ?: continue
-            for (element in elements) {
-                val response = WazeWire.first(WazeWire.nested(element), WazeConstants.FieldNumber.LOGIN_RESPONSE) ?: continue
-                val success = WazeWire.first(WazeWire.nested(response), 1) ?: continue
-                val fields = WazeWire.nested(success)
-                val id = WazeWire.first(fields, 1)?.value ?: continue
-                val secret = WazeWire.string(WazeWire.first(fields, 3)) ?: continue
-                return id to secret
-            }
+    fun parseRegister(batchBytes: ByteArray): WazeSession.Pass? {
+        val elements = runCatching { WazeWire.all(WazeWire.read(batchBytes), WazeConstants.FieldNumber.BATCH_ELEMENT) }.getOrNull()
+            ?: return null
+        for (element in elements) {
+            val success = WazeWire.first(WazeWire.nested(element), WazeConstants.FieldNumber.REGISTER_SUCCESSFUL) ?: continue
+            val fields = WazeWire.nested(success)
+            val username = WazeWire.string(WazeWire.first(fields, 1)) ?: continue
+            val password = WazeWire.string(WazeWire.first(fields, 2)) ?: continue
+            return WazeSession.Pass(username, password)
+        }
+        return null
+    }
+
+    fun parseLogin(batchBytes: ByteArray): Pair<Long, String>? {
+        val elements = runCatching { WazeWire.all(WazeWire.read(batchBytes), WazeConstants.FieldNumber.BATCH_ELEMENT) }.getOrNull()
+            ?: return null
+        for (element in elements) {
+            val response = WazeWire.first(WazeWire.nested(element), WazeConstants.FieldNumber.LOGIN_RESPONSE) ?: continue
+            val success = WazeWire.first(WazeWire.nested(response), 1) ?: continue
+            val fields = WazeWire.nested(success)
+            val id = WazeWire.first(fields, 1)?.value ?: continue
+            val secret = WazeWire.string(WazeWire.first(fields, 3)) ?: continue
+            return id to secret
         }
         return null
     }
@@ -182,4 +177,16 @@ object WazeCodec {
         .int32(101, (point.lng * 1_000_000).toInt())
         .int32(102, (point.lat * 1_000_000).toInt())
         .build()
+
+    private fun mapDisplayed(view: DoubleArray, factor: Double): String {
+        require(view.size >= 4)
+        val centerLat = (view[0] + view[2]) / 2
+        val centerLng = (view[1] + view[3]) / 2
+        val south = centerLat - 0.015 * factor
+        val north = centerLat + 0.015 * factor
+        val west = centerLng - 0.018 * factor
+        val east = centerLng + 0.018 * factor
+        val corners = doubleArrayOf(west, south, east, south, east, north, west, north)
+        return "MapDisplayed,${corners.joinToString(",")},$centerLng,$centerLat,67186,${corners.joinToString(",")}"
+    }
 }

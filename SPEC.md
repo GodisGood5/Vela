@@ -596,14 +596,18 @@ Not reachable without a key or a login. Each was probed and settled:
   (Google serves binary vector tiles; Waze's feed is reCAPTCHA-gated).
 - Waze's read-only driver-alert RT endpoints are a separate surface from that reCAPTCHA-gated
   live-map GeoRSS feed. Its register, login, handshake and command sequence follows observed
-  reference-client behavior, not documentation from Waze. Host geography and some ClientInfo
-  field numbers are assumptions; offline codec tests check the supplied field-number schema and
+  reference-client behavior, not documentation from Waze. Host geography is an assumption;
+  offline codec tests check the supplied field-number schema and
   do not establish that authentication or the feed works end to end.
   The opt-in poller runs only while the map is started, every 45 to 75 seconds, through a
   separate OkHttp client. It keeps a pass in app preferences, allows at most two registrations
-  per UTC day, and rotates the pass once per day. It queries three nested boxes based on
-  0.018° by 0.015°. Police, crash and road-closed alerts expire after 45 minutes; supported
-  hazards expire after 30 minutes. Any alert with no thumbs-up expires after 10 minutes.
+  per UTC day, and rotates the pass once per day. Registration and login send ClientInfo and
+  their protobuf request elements as Base64-wrapped lines. Responses are raw protobuf Batch
+  messages. Login is followed by one raw-command handshake; subsequent polls send only three
+  MapDisplayed commands. The boxes use latitude ±0.015° and longitude ±0.018°, scaled by
+  1.0, 0.5 and 0.25. The reported position is the center of a cloaked 1 km cell. Police, crash
+  and road-closed alerts expire after 45 minutes; supported hazards expire after 30 minutes.
+  Any alert with no thumbs-up expires after 10 minutes.
 - A full session's review feed from a native request (3.7).
 
 ### 3.5 Shared-list import
