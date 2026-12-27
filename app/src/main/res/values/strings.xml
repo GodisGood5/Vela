@@ -428,6 +428,11 @@
     <string name="settings_google_session_launch_hint">What this costs: Google treats every session as a new visitor, so you mostly get its shorter view (about five reviews, popular times often missing). Places load a little slower and use more data, because a new session\'s first answers come back trimmed and are asked again. Android restarts apps in the background, so this can mean several new sessions a day, and many new visitors from one connection can draw more of Google\'s bot checks. Google still sees your IP address, which links sessions from one connection over a short time anyway.</string>
     <string name="settings_google_session_now">Start a new session now</string>
     <string name="settings_google_session_done">New Google session started</string>
+    <string name="settings_waze_alerts">Waze alerts</string>
+    <string name="settings_waze_alerts_hint">Show recent police, crash and hazard alerts reported by drivers. Read only and off by default.</string>
+    <string name="settings_waze_consent_title">Turn on Waze alerts?</string>
+    <string name="settings_waze_consent">Alerts come from Waze, owned by Google. Turning this on sends Waze: your IP address; your phone\'s make, model, OS version and screen size; a random ID that changes every launch; the area of the map you are looking at and a ~1 km cell around you, not your exact position; and when you ask. A temporary pass issued by Waze is kept on the phone; there is nothing to sign in to. No reports, confirmations or edits are sent, and no user account is created. You can turn it off at any time.</string>
+    <string name="settings_waze_consent_accept">Turn on</string>
     <string name="settings_clear_history">Clear history</string>
     <string name="settings_clear_history_hint">Recent searches, recent places, parking history and recorded trips. Saved places and lists stay.</string>
     <string name="settings_clear_history_action">Clear</string>

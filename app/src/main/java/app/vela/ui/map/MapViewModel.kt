@@ -480,6 +480,7 @@ data class MapUiState(
     val cellUpdates: Map<String, List<app.vela.offline.CellStore.Cell>> = emptyMap(), // region id -> installed cells with a newer bake
     val poiPackRegions: List<app.vela.offline.RoutingRegion> = emptyList(), // the pack catalog (revs/deltas)
     val poiPackInstalledRevs: Map<String, Int> = emptyMap(),                // installed pack revision per region
+    val wazeAlerts: List<app.vela.core.net.waze.WazeAlert> = emptyList(),
 ) {
     /** The drive bar's traffic grade, of the trip still ahead ([app.vela.core.nav.TripTraffic],
      *  the car's too): none (a white arrival time) when the traffic is stale. */
@@ -555,6 +556,9 @@ class MapViewModel @Inject constructor(
     private val _state = MutableStateFlow(MapUiState())
     private val cameraRoutePlan = CameraRoutePlan()
     val state: StateFlow<MapUiState> = _state.asStateFlow()
+    private val wazeAlertsJob = viewModelScope.launch {
+        app.vela.ui.WazeAlerts.alerts.collect { alerts -> _state.update { it.copy(wazeAlerts = alerts) } }
+    }
 
     private val _regionDates = MutableStateFlow<Map<String, Int>>(emptyMap())
 
@@ -10324,6 +10328,7 @@ class MapViewModel @Inject constructor(
 
     fun onViewport(south: Double, west: Double, north: Double, east: Double, zoom: Double) {
         viewport = doubleArrayOf(south, west, north, east, zoom)
+        app.vela.ui.map.WazeFeed.setViewport(south, west, north, east, zoom)
         if (_state.value.startZoom != null) _state.update { it.copy(startZoom = null) } // the map is on its start view
         refreshAreaPick()
         val center = LatLng((south + north) / 2, (west + east) / 2)
@@ -11398,8 +11403,13 @@ class MapViewModel @Inject constructor(
     @Volatile private var joinedFirst: java.io.File? = null
 
     override fun onCleared() {
+        app.vela.ui.map.WazeFeed.setMapVisible(false)
         app.vela.offline.EngineOnline.hold("phone", false)
         super.onCleared()
+    }
+
+    fun setWazeMapVisible(visible: Boolean) {
+        app.vela.ui.map.WazeFeed.setMapVisible(visible)
     }
     private var lastBasemapSwapMs = 0L
     private var glyphRefreshTried = false // one stale-glyph-pack refresh attempt per run

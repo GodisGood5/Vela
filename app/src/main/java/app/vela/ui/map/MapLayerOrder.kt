@@ -35,6 +35,7 @@ object MapLayerOrder {
     const val FLOCK = "vela-flock"
     const val TRANSIT_STOPS = "vela-transit-stops"
     const val TRAFFIC = "vela-traffic"
+    const val WAZE_ALERTS = "vela-waze-alerts"
     const val NAV_LABELS = "vela-nav-roadlabels"
     const val NAV_LABELS_MINOR = "vela-nav-roadlabels-minor"
     const val NAV_TURN = "vela-nav-turn"
@@ -144,6 +145,7 @@ object MapLayerOrder {
         Group("3D buildings", 60, setOf("building-3d")),
         Group("satellite imagery", 62, setOf(SATELLITE, "vela-sat-deep", SATELLITE_ROADS)),
         Group("traffic raster", 64, setOf(TRAFFIC)),
+        Group("Waze alerts", 30, setOf(WAZE_ALERTS), highest = 68),
         Group("drawn shapes", 64, setOf("vela-shapes-fill", "vela-shapes-draft-fill", "vela-shapes-line", "vela-shapes-draft-line")),
         // Under every label, so a label's halo covers its dot, and under the route.
         Group("place dots", 68, setOf(AMBIENT_DOTS), listOf("vela-places-dots-")),
@@ -387,6 +389,10 @@ object MapLayerOrder {
             ?: stack.topIn(GEOMETRY)?.let { Slot.Above(it) }
             ?: firstLabel(stack)?.let { Slot.Below(it) }
             ?: Slot.Top
+
+    /** Waze alerts are placed just below the style's first symbol layer. */
+    fun wazeAlerts(stack: LayerStack): Slot =
+        stack.layers.firstOrNull { it.symbol }?.id?.let { Slot.Below(it) } ?: Slot.Top
 
     /** Transit lines: on the imagery, else above the roads and bridges and any painted roads. */
     fun transit(stack: LayerStack): Slot =

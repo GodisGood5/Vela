@@ -208,6 +208,7 @@ class MapLayerOrderTest {
         /** Every optional layer: transit lines and labels, bike share, drawings, a GPX track,
          *  route stop numbers, painted roads, a transit preview, deep imagery. */
         fun everything(): Model {
+            place(L(MapLayerOrder.WAZE_ALERTS, "symbol"), MapLayerOrder.wazeAlerts(stack))
             place(L("vela-transit-lines", "line"), MapLayerOrder.transitLines(stack))
             place(L("vela-transit-labels", "symbol"), MapLayerOrder.transitLabels(stack))
             place(L("vela-bikeshare", "symbol"), MapLayerOrder.bikeShare(stack, MapLayerOrder.TRANSIT_STOPS))
