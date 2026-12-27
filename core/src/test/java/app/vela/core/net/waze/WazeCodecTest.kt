@@ -198,7 +198,7 @@ class WazeCodecTest {
         var pass: WazeSession.Pass? = null
         var count = 0
         var day = Long.MIN_VALUE
-        var rotationDay = Long.MIN_VALUE
+        var storedRotationDay = Long.MIN_VALUE
         var alerts = emptyList<WazeAlert>()
         override fun readPass() = pass
         override fun writePass(pass: WazeSession.Pass?) { this.pass = pass }
@@ -207,8 +207,8 @@ class WazeCodecTest {
             if (this.day != day) { this.day = day; count = 0 }
             count++
         }
-        override fun rotationDay() = rotationDay
-        override fun setRotationDay(day: Long) { rotationDay = day }
+        override fun rotationDay() = storedRotationDay
+        override fun setRotationDay(day: Long) { storedRotationDay = day }
         override fun cachedAlerts() = alerts
         override fun writeCachedAlerts(alerts: List<WazeAlert>) { this.alerts = alerts }
     }
