@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.roundToPx
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import app.vela.R
