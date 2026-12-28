@@ -3674,6 +3674,12 @@ private fun MapSurface(
     val mapDark = app.vela.ui.theme.isMapDark()
     val mapAmoled = app.vela.ui.theme.isMapAmoled()
     val context = LocalContext.current
+    LaunchedEffect(state.navigating, state.activeRoute) {
+        val samples = if (state.navigating) {
+            state.activeRoute?.polyline?.let(app.vela.core.net.waze.WazeCodec::sampleRoute).orEmpty()
+        } else emptyList()
+        WazeFeed.setRouteSamples(samples)
+    }
     // MapTiler (when a key is built in) gives the Google-like look + its own
     // light/dark styles; otherwise fall back to the keyless OpenFreeMap basemap
     // with our own dark/light recolor.
@@ -4035,6 +4041,7 @@ private fun MapSurface(
         dpadController = mapDpad,
         modifier = Modifier.fillMaxSize(),
     )
+    WazeAlertCard()
 }
 
 /** Building-overlay debug badge + UI-thread FPS readout (Settings -> Developer). Split out of

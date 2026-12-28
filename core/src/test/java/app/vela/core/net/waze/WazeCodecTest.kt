@@ -1,6 +1,7 @@
 package app.vela.core.net.waze
 
 import app.vela.core.model.LatLng
+import app.vela.core.model.distanceTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,12 +25,32 @@ class WazeCodecTest {
         assertNull(alert.subtype)
     }
 
-    @Test fun keepsPoliceWithoutSubtypeAndDropsUnlistedHazardSubtype() {
+    @Test fun keepsPoliceWithoutSubtypeAndEveryHazardSubtype() {
         val parsed = WazeCodec.parse(
             combineBatches(policeFixture, unlistedHazardFixture),
             nowMillis = 1_700_000_100_000L,
         )
-        assertEquals(listOf("alert-1"), parsed.alerts.map { it.uuid })
+        assertEquals(listOf("alert-1", "hazard"), parsed.alerts.map { it.uuid })
+        assertTrue(WazeConstants.shown(6, 999))
+    }
+
+    @Test fun cameraConstructionAndClosureTypesAreShown() {
+        assertTrue(WazeConstants.shown(11))
+        assertTrue(WazeConstants.shown(8))
+        assertTrue(WazeConstants.shown(13))
+        assertEquals(WazeAlert.Kind.CAMERA, alert(11).kind)
+        assertEquals(WazeAlert.Kind.CONSTRUCTION, alert(8).kind)
+        assertEquals(WazeAlert.Kind.CLOSURE, alert(13).kind)
+    }
+
+    @Test fun weakAlertsExpireAfterTwentyMinutesExceptCameraAndClosure() {
+        val now = 1_700_000_000_000L
+        assertTrue(alert(3, ageMillis = 19 * 60_000L).isVisible(now))
+        assertFalse(alert(3, ageMillis = 21 * 60_000L).isVisible(now))
+        assertTrue(alert(11, ageMillis = 44 * 60_000L).isVisible(now))
+        assertTrue(alert(13, ageMillis = 44 * 60_000L).isVisible(now))
+        assertFalse(alert(3, ageMillis = 46 * 60_000L, thumbs = 2).isVisible(now))
+        assertFalse(alert(6, ageMillis = 31 * 60_000L, thumbs = 2).isVisible(now))
     }
 
     @Test fun stripsRemovalPrefixFromRawCommand() {
@@ -105,18 +126,29 @@ class WazeCodecTest {
         assertTrue(handshake[3].startsWith("MapDisplayed,"))
 
         val queries = WazeCodec.queryLines(view)
-        assertEquals(3, queries.size)
+        assertEquals(1, queries.size)
         assertTrue(queries.all { it.startsWith("MapDisplayed,") })
-        val spans = queries.map { line ->
-            val fields = line.split(',')
-            Pair(fields[3].toDouble() - fields[1].toDouble(), fields[6].toDouble() - fields[2].toDouble())
-        }
-        assertEquals(0.036, spans[0].first, 0.000001)
-        assertEquals(0.030, spans[0].second, 0.000001)
-        assertEquals(spans[0].first / 2, spans[1].first, 0.000001)
-        assertEquals(spans[0].second / 2, spans[1].second, 0.000001)
-        assertEquals(spans[0].first / 4, spans[2].first, 0.000001)
-        assertEquals(spans[0].second / 4, spans[2].second, 0.000001)
+        val fields = queries.single().split(',')
+        assertEquals(-122.2, fields[1].toDouble(), 0.000001)
+        assertEquals(0.4, fields[3].toDouble() - fields[1].toDouble(), 0.000001)
+        assertEquals(0.2, fields[6].toDouble() - fields[2].toDouble(), 0.000001)
+        assertTrue(handshake[3].contains("-122.2,36.9,-121.8,36.9,-121.8,37.1,-122.2,37.1"))
+    }
+
+    @Test fun routeSamplesAreTenKilometersApartAndCappedAtTwelveBoxes() {
+        val route = (0..20).map { LatLng(it * 0.1, -122.0) }
+        val samples = WazeCodec.sampleRoute(route)
+        assertEquals(WazeConstants.MAX_ROUTE_SAMPLES, samples.size)
+        assertTrue(samples.zipWithNext().all { (a, b) -> a.distanceTo(b) in 9_900.0..10_100.0 })
+        val commands = WazeCodec.queryLines(doubleArrayOf(36.9, -122.2, 37.1, -121.8, 12.0), samples)
+        assertEquals(WazeConstants.MAX_ROUTE_SAMPLES, commands.size)
+        assertTrue(commands.all { it.startsWith("MapDisplayed,") })
+        assertTrue(commands.zip(samples).all { (command, sample) ->
+            val fields = command.split(',')
+            fields[9].toDouble() == sample.lng && fields[10].toDouble() == sample.lat
+        })
+        val viewportOnly = WazeCodec.queryLines(doubleArrayOf(36.9, -122.2, 37.1, -121.8, 12.0))
+        assertEquals(1, viewportOnly.size)
     }
 
     @Test fun uidHeaderIsBase64Protobuf() {
@@ -191,6 +223,11 @@ class WazeCodecTest {
 
     private fun hex(value: String) = value.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
+
+    private fun alert(type: Int, subtype: Int? = null, ageMillis: Long = 0L, thumbs: Int = 0): WazeAlert {
+        val now = 1_700_000_000_000L
+        return WazeAlert("test", type, subtype, LatLng(0.0, 0.0), now - ageMillis, thumbs)
+    }
 
     private val testDevice = Device.real("maker", "model", "1", 100, 100, 0, "install", "session")
 

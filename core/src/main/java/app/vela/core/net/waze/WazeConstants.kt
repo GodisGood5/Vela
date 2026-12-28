@@ -12,7 +12,10 @@ object WazeConstants {
     const val COMMAND_WAIT_MS = "10500"
     const val ALERT_TTL_MS = 45 * 60_000L
     const val HAZARD_TTL_MS = 30 * 60_000L
-    const val WEAK_TTL_MS = 10 * 60_000L
+    const val WEAK_TTL_MS = 20 * 60_000L
+    const val ROUTE_SAMPLE_INTERVAL_M = 10_000.0
+    const val MAX_ROUTE_SAMPLES = 12
+    const val ROUTE_QUERY_RADIUS_M = 5_000.0
     const val PASS_BUDGET_PER_DAY = 2
 
     object FieldNumber {
@@ -30,7 +33,9 @@ object WazeConstants {
     }
 
     val HOSTS = listOf("rt-xlb-am.waze.com", "rt-xlb-il.waze.com", "rt-xlb-row.waze.com")
-    val HAZARD_SUBTYPES = setOf(604, 605, 607, 608, 621, 622, 623, 625)
+
+    @Suppress("UNUSED_PARAMETER")
+    fun shown(type: Int, subtype: Int? = null): Boolean = type in setOf(2, 3, 6, 8, 11, 13)
 
     /** Host geography is an observed assumption, not a published Waze contract. */
     fun host(point: LatLng): String = when {

@@ -39,7 +39,11 @@ class WazeClient(
     private val dailyRotation = WazeDailyRotation(store) { rotate() }
 
     @Synchronized
-    fun poll(viewport: DoubleArray, location: LatLng): WazeResult<List<WazeAlert>> {
+    fun poll(
+        viewport: DoubleArray,
+        location: LatLng,
+        routeSamples: List<LatLng> = emptyList(),
+    ): WazeResult<List<WazeAlert>> {
         if (viewport.size < 4) return error(WazeError.Protocol("Invalid viewport"))
         rotateIfDue()
         var pass = store.readPass()
@@ -51,7 +55,7 @@ class WazeClient(
             store.incrementPassCount(day)
             store.writePass(pass)
         }
-        val result = session.query(pass, viewport, cloak.apply(location))
+        val result = session.query(pass, viewport, cloak.apply(location), routeSamples)
         val failure = result.failure
         if (failure != null) {
             val mapped = failure.toClientError()
@@ -67,7 +71,7 @@ class WazeClient(
                     }
                     return error(it.toClientError())
                 }
-                val retry = session.query(pass, viewport, cloak.apply(location))
+                val retry = session.query(pass, viewport, cloak.apply(location), routeSamples)
                 if (retry.failure == null) {
                     val merged = merge(store.cachedAlerts(), retry, nowMillis())
                     store.writeCachedAlerts(merged)

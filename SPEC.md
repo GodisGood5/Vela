@@ -610,11 +610,13 @@ Not reachable without a key or a login. Each was probed and settled:
   separate OkHttp client. It keeps a pass in app preferences, allows at most two registrations
   per UTC day, and rotates the pass once per day. Registration and login send ClientInfo and
   their protobuf request elements as Base64-wrapped lines. Responses are raw protobuf Batch
-  messages. Login is followed by one raw-command handshake; subsequent polls send only three
-  MapDisplayed commands. The boxes use latitude ±0.015° and longitude ±0.018°, scaled by
-  1.0, 0.5 and 0.25. The reported position is the center of a cloaked 1 km cell. Police, crash
-  and road-closed alerts expire after 45 minutes; supported hazards expire after 30 minutes.
-  Any alert with no thumbs-up expires after 10 minutes.
+  messages. Login is followed by one raw-command handshake; subsequent polls send viewport
+  bounds when not navigating, or up to 12 boxes with a 5 km radius around 10 km-spaced route
+  samples while navigating. The reported position is the center of a cloaked 1 km cell. The
+  observed alert types include police, crashes, hazards, fixed speed cameras, construction and
+  closures. Hazards expire after 30 minutes and other alerts after 45 minutes; zero-thumbs
+  alerts expire after 20 minutes except cameras and closures. Map symbols show age-based
+  opacity, and tapping one shows its subtype, age and thumbs.
 - A full session's review feed from a native request (3.7).
 
 ### 3.5 Shared-list import

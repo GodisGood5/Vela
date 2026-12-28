@@ -71,7 +71,12 @@ class WazeSession(
     }
 
     @Synchronized
-    fun query(pass: Pass, view: DoubleArray, location: LatLng): WazeCodec.Parsed {
+    fun query(
+        pass: Pass,
+        view: DoubleArray,
+        location: LatLng,
+        routeSamples: List<LatLng> = emptyList(),
+    ): WazeCodec.Parsed {
         val currentHost = WazeConstants.host(location)
         if (host != currentHost) {
             host = currentHost
@@ -91,7 +96,7 @@ class WazeSession(
             if (parsed.failure != null) return parsed
             handshaken = true
         }
-        val queries = WazeCodec.queryLines(view)
+        val queries = WazeCodec.queryLines(view, routeSamples)
         val reply = command(queries, id) ?: return WazeCodec.Parsed(emptyList(), emptySet(), WazeCodec.Failure.Transient("Waze command failed"))
         return parseCommandReply(reply, nowMillis())
     }

@@ -26,6 +26,7 @@ object WazeFeed {
     @Volatile private var visible = false
     private var viewport: DoubleArray? = null
     private var location: LatLng? = null
+    private var routeSamples: List<LatLng> = emptyList()
     private var client: WazeClient? = null
     private var store: WazeStore? = null
 
@@ -69,6 +70,11 @@ object WazeFeed {
     }
 
     @Synchronized
+    fun setRouteSamples(samples: List<LatLng>) {
+        routeSamples = samples.take(app.vela.core.net.waze.WazeConstants.MAX_ROUTE_SAMPLES)
+    }
+
+    @Synchronized
     fun forgetPass() {
         client?.forgetPass()
     }
@@ -80,9 +86,10 @@ object WazeFeed {
                 if (visible && WazeAlerts.enabled.value && WazeAlerts.consented.value) {
                     val v = synchronized(this@WazeFeed) { viewport?.copyOf() }
                     val loc = synchronized(this@WazeFeed) { location }
+                    val route = synchronized(this@WazeFeed) { routeSamples.toList() }
                     val activeClient = synchronized(this@WazeFeed) { client }
                     if (v != null && loc != null && activeClient != null) {
-                        when (val result = activeClient.poll(v, loc)) {
+                        when (val result = activeClient.poll(v, loc, route)) {
                             is WazeResult.Success -> {
                                 WazeAlerts.lastError.value = null
                                 WazeAlerts.publish(result.value)

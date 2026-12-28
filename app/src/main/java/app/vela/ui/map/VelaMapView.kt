@@ -1042,6 +1042,7 @@ fun VelaMapView(
     modifier: Modifier = Modifier,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val wazeAlertsNow = rememberUpdatedState(wazeAlerts)
     DisposableEffect(lifecycleOwner, onWazeMapVisible) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) onWazeMapVisible(true)
@@ -4729,6 +4730,16 @@ fun VelaMapView(
                         }
                     }
                     val p = map.projection.toScreenLocation(tapped)
+                    val wazeHit = if (map.style?.getLayer(MapLayerOrder.WAZE_ALERTS) != null) {
+                        map.queryRenderedFeatures(p, MapLayerOrder.WAZE_ALERTS).firstOrNull { it.hasProperty("uuid") }
+                    } else null
+                    if (wazeHit != null) {
+                        val uuid = wazeHit.getStringProperty("uuid")
+                        wazeAlertsNow.value.firstOrNull { it.uuid == uuid }?.let {
+                            app.vela.ui.WazeAlerts.selectedAlert.value = it
+                            return@handleTap true
+                        }
+                    }
                     // Generous hit radius (~16dp) so taps near a POI icon register —
                     // a tight box made the bigger markers feel un-tappable.
                     val r = density.density * 24f

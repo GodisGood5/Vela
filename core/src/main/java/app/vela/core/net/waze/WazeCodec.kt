@@ -1,6 +1,8 @@
 package app.vela.core.net.waze
 
 import app.vela.core.model.LatLng
+import app.vela.core.model.LatLngBounds
+import app.vela.core.model.distanceTo
 import java.util.Base64
 
 object WazeCodec {
@@ -72,16 +74,52 @@ object WazeCodec {
             .build()
     }
 
-    fun handshakeLines(location: LatLng, view: DoubleArray): List<String> = listOf(
-        "SeeMe,1,2,T,T,T,1,-1,1,7",
-        "SetMood,1",
-        "Location,${location.lng},${location.lat}",
-        mapDisplayed(view, 1.0),
-    )
-
-    fun queryLines(view: DoubleArray): List<String> {
+    fun handshakeLines(location: LatLng, view: DoubleArray): List<String> {
         require(view.size >= 4)
-        return doubleArrayOf(1.0, 0.5, 0.25).map { mapDisplayed(view, it) }
+        return listOf(
+            "SeeMe,1,2,T,T,T,1,-1,1,7",
+            "SetMood,1",
+            "Location,${location.lng},${location.lat}",
+            mapDisplayed(view[0], view[1], view[2], view[3]),
+        )
+    }
+
+    fun queryLines(view: DoubleArray, routeSamples: List<LatLng> = emptyList()): List<String> {
+        require(view.size >= 4)
+        if (routeSamples.isNotEmpty()) {
+            return routeSamples.take(WazeConstants.MAX_ROUTE_SAMPLES).map { sample ->
+                val bounds = LatLngBounds.around(sample, WazeConstants.ROUTE_QUERY_RADIUS_M)
+                mapDisplayed(bounds.south, bounds.west, bounds.north, bounds.east)
+            }
+        }
+        return listOf(mapDisplayed(view[0], view[1], view[2], view[3]))
+    }
+
+    fun sampleRoute(polyline: List<LatLng>): List<LatLng> {
+        if (polyline.isEmpty()) return emptyList()
+        val samples = ArrayList<LatLng>(WazeConstants.MAX_ROUTE_SAMPLES)
+        samples += polyline.first()
+        var target = WazeConstants.ROUTE_SAMPLE_INTERVAL_M
+        var traversed = 0.0
+        for (index in 1 until polyline.size) {
+            val start = polyline[index - 1]
+            val end = polyline[index]
+            val segmentLength = start.distanceTo(end)
+            while (segmentLength > 0.0 &&
+                target <= traversed + segmentLength &&
+                samples.size < WazeConstants.MAX_ROUTE_SAMPLES
+            ) {
+                val fraction = ((target - traversed) / segmentLength).coerceIn(0.0, 1.0)
+                samples += LatLng(
+                    start.lat + (end.lat - start.lat) * fraction,
+                    start.lng + (end.lng - start.lng) * fraction,
+                )
+                target += WazeConstants.ROUTE_SAMPLE_INTERVAL_M
+            }
+            traversed += segmentLength
+            if (samples.size == WazeConstants.MAX_ROUTE_SAMPLES) break
+        }
+        return samples
     }
 
     fun parse(batchBytes: ByteArray, nowMillis: Long = System.currentTimeMillis()): Parsed {
@@ -178,14 +216,9 @@ object WazeCodec {
         .int32(102, (point.lat * 1_000_000).toInt())
         .build()
 
-    private fun mapDisplayed(view: DoubleArray, factor: Double): String {
-        require(view.size >= 4)
-        val centerLat = (view[0] + view[2]) / 2
-        val centerLng = (view[1] + view[3]) / 2
-        val south = centerLat - 0.015 * factor
-        val north = centerLat + 0.015 * factor
-        val west = centerLng - 0.018 * factor
-        val east = centerLng + 0.018 * factor
+    private fun mapDisplayed(south: Double, west: Double, north: Double, east: Double): String {
+        val centerLat = (south + north) / 2
+        val centerLng = (west + east) / 2
         val corners = doubleArrayOf(west, south, east, south, east, north, west, north)
         return "MapDisplayed,${corners.joinToString(",")},$centerLng,$centerLat,67186,${corners.joinToString(",")}"
     }
