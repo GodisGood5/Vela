@@ -11,6 +11,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
+OWNER = os.environ.get("GITHUB_REPOSITORY", "PimpinPumpkin/Vela").split("/")[0]
+
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("issue_triage", HERE / "issue-triage.py")
 it = importlib.util.module_from_spec(spec)
@@ -134,7 +136,7 @@ class TestVersionProblem(Base):
 
     def test_team_and_other_kinds_left_alone(self):
         fake = self.use(FakeApi())
-        self.assertIsNone(it.version_problem(issue(version="latest", login="PimpinPumpkin")))
+        self.assertIsNone(it.version_problem(issue(version="latest", login=OWNER)))
         self.assertIsNone(it.version_problem(issue(version="latest", assoc="COLLABORATOR")))
         self.assertIsNone(it.version_problem(issue(version="latest", labels=("question",))))
         self.assertEqual(fake.calls, [])
@@ -181,7 +183,7 @@ class TestEdited(Base):
         self.assertEqual(fake.writes(), [])
 
     def test_maintainers_label_stays(self):
-        fake = self.use(FakeApi(timelines={7: [labeled(1, by="PimpinPumpkin")]}))
+        fake = self.use(FakeApi(timelines={7: [labeled(1, by=OWNER)]}))
         self.quiet(it.on_edited, issue(number=7, version="0.5.3244", labels=("bug", "incomplete")),
                    False)
         self.assertEqual(fake.writes(), [])
@@ -216,7 +218,7 @@ class TestComment(Base):
         self.assertEqual(fake.writes(), [])
 
     def test_maintainer_close_stands(self):
-        fake = self.use(FakeApi(timelines={7: [labeled(9), closed(1, by="PimpinPumpkin")]}))
+        fake = self.use(FakeApi(timelines={7: [labeled(9), closed(1, by=OWNER)]}))
         i = issue(number=7, version="latest", state="closed", labels=("bug", "incomplete"))
         self.quiet(it.on_comment, i, {"user": {"login": "someone"}, "body": "0.5.3244"}, False)
         self.assertEqual(fake.writes(), [])
@@ -238,7 +240,7 @@ class TestClose(Base):
     def test_closes_after_seven_quiet_days(self):
         i = issue(number=3, version="latest", labels=("bug", "incomplete"), created=8)
         fake, _ = self.run_close([i], {3: [labeled(8), commented(8, it.BOT, it.MISSING_NOTE),
-                                           commented(5, "PimpinPumpkin")]})
+                                           commented(5, OWNER)]})
         self.assertEqual(fake.writes(), [
             ("POST", "3/comments", {"body": it.CLOSE_MISSING}),
             ("PATCH", "3", {"state": "closed", "state_reason": "not_planned"})])
@@ -272,12 +274,12 @@ class TestClose(Base):
         old = dict(version="latest", created=30)
         issues = [
             issue(number=10, labels=("bug", "incomplete", "pinned"), **old),
-            issue(number=11, labels=("bug", "incomplete"), login="PimpinPumpkin", assoc="OWNER",
+            issue(number=11, labels=("bug", "incomplete"), login=OWNER, assoc="OWNER",
                   **old),
             issue(number=12, labels=("incomplete",), pull_request={"url": "x"}, **old),
             issue(number=13, labels=("bug", "incomplete"), **old),
         ]
-        fake, _ = self.run_close(issues, {13: [labeled(20, by="PimpinPumpkin")]})
+        fake, _ = self.run_close(issues, {13: [labeled(20, by=OWNER)]})
         self.assertEqual(fake.writes(), [])
         self.assertEqual(sum("/timeline" in p for _, p, _ in fake.calls), 1)  # only #13
 
