@@ -34,6 +34,15 @@ class WazeCodecTest {
         assertTrue(WazeConstants.shown(6, 999))
     }
 
+    @Test fun countsParsedAlertsBeforeVisibilityFiltering() {
+        val parsed = WazeCodec.parse(
+            combineBatches(policeFixture, unlistedHazardFixture),
+            nowMillis = 1_700_003_000_000L,
+        )
+        assertEquals(2, parsed.parsedCount)
+        assertTrue(parsed.alerts.isEmpty())
+    }
+
     @Test fun cameraConstructionAndClosureTypesAreShown() {
         assertTrue(WazeConstants.shown(11))
         assertTrue(WazeConstants.shown(8))

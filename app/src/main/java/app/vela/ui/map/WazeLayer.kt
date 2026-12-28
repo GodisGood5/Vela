@@ -27,6 +27,7 @@ internal object WazeLayer {
 
     fun update(style: Style, alerts: List<WazeAlert>, nowMillis: Long = System.currentTimeMillis()) {
         val visible = alerts.filter { it.isVisible(nowMillis) }
+        android.util.Log.i("WazeRT", "update: features=${visible.size}")
         if (visible.isEmpty()) {
             remove(style)
             return
@@ -74,6 +75,7 @@ internal object WazeLayer {
                 PropertyFactory.textAnchor(Property.TEXT_ANCHOR_CENTER),
             )
             style.place(layer, MapLayerOrder.wazeAlerts(StyleStack(style)))
+            android.util.Log.i("WazeRT", "layer installed")
         }
         val features = visible.map { alert ->
             val kind = alert.kind?.name ?: "HAZARD"

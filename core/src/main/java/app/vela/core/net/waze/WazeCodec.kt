@@ -13,7 +13,12 @@ object WazeCodec {
         data class Other(val detail: String) : Failure
     }
 
-    data class Parsed(val alerts: List<WazeAlert>, val removals: Set<String>, val failure: Failure?)
+    data class Parsed(
+        val alerts: List<WazeAlert>,
+        val removals: Set<String>,
+        val failure: Failure?,
+        val parsedCount: Int = 0,
+    )
 
     fun batch(elementNumber: Int, element: ByteArray): ByteArray =
         WazeWire.Writer().message(WazeConstants.FieldNumber.BATCH_ELEMENT,
@@ -126,6 +131,7 @@ object WazeCodec {
         val alerts = LinkedHashMap<String, WazeAlert>()
         val removals = LinkedHashSet<String>()
         var failure: Failure? = null
+        var parsedCount = 0
         val batchFields = try {
             WazeWire.read(batchBytes)
         } catch (_: IllegalArgumentException) {
@@ -151,11 +157,12 @@ object WazeCodec {
             val addAction = WazeWire.first(element, WazeConstants.FieldNumber.ADD_ALERT_ACTION) ?: continue
             val realtime = WazeWire.first(WazeWire.nested(addAction), 1) ?: continue
             parseAlert(WazeWire.nested(realtime))?.let { alert ->
+                parsedCount++
                 if (alert.isVisible(nowMillis)) alerts[alert.uuid] = alert
             }
         }
         removals.forEach(alerts::remove)
-        return Parsed(alerts.values.toList(), removals, failure)
+        return Parsed(alerts.values.toList(), removals, failure, parsedCount)
     }
 
     fun parseRegister(batchBytes: ByteArray): WazeSession.Pass? {

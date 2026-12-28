@@ -616,7 +616,10 @@ Not reachable without a key or a login. Each was probed and settled:
   observed alert types include police, crashes, hazards, fixed speed cameras, construction and
   closures. Hazards expire after 30 minutes and other alerts after 45 minutes; zero-thumbs
   alerts expire after 20 minutes except cameras and closures. Map symbols show age-based
-  opacity, and tapping one shows its subtype, age and thumbs.
+  opacity, and tapping one shows its subtype, age and thumbs. Temporary WazeRT INFO logs report
+  each poll's parsed alert records before visibility filtering, cache size and visible count,
+  plus layer installation and feature counts on layer updates. Privacy settings show the same
+  counts and the last poll error; a successful poll clears the error.
 - A full session's review feed from a native request (3.7).
 
 ### 3.5 Shared-list import

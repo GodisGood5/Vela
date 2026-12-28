@@ -10,6 +10,9 @@ object WazeAlerts {
     val enabled = mutableStateOf(false)
     val consented = mutableStateOf(false)
     val lastError = mutableStateOf<String?>(null)
+    val parsedCount = mutableStateOf(0)
+    val cachedCount = mutableStateOf(0)
+    val visibleCount = mutableStateOf(0)
     val selectedAlert = mutableStateOf<WazeAlert?>(null)
     private val _alerts = MutableStateFlow<List<WazeAlert>>(emptyList())
     val alerts = _alerts.asStateFlow()
@@ -38,6 +41,8 @@ object WazeAlerts {
 
     internal fun publish(alerts: List<WazeAlert>) {
         _alerts.value = alerts
+        val now = System.currentTimeMillis()
+        visibleCount.value = alerts.count { it.isVisible(now) }
     }
 
     private const val PREFS = "vela_settings"

@@ -430,6 +430,9 @@
     <string name="settings_google_session_done">New Google session started</string>
     <string name="settings_waze_alerts">Waze alerts</string>
     <string name="settings_waze_alerts_hint">Show recent police, crash, hazard, camera, construction and closure alerts reported by drivers. Read only and off by default.</string>
+    <string name="settings_waze_alerts_status">%1$d parsed · %2$d cached · %3$d visible</string>
+    <string name="settings_waze_alerts_error">Last error: %1$s</string>
+    <string name="settings_waze_alerts_no_error">None</string>
     <string name="settings_waze_consent_title">Turn on Waze alerts?</string>
     <string name="settings_waze_consent">Alerts come from Waze, owned by Google. Turning this on sends Waze: your IP address; your phone\'s make, model, OS version and screen size; a random ID that changes every launch; the area of the map you are looking at and a ~1 km cell around you, not your exact position; and when you ask. A temporary pass issued by Waze is kept on the phone; there is nothing to sign in to. No reports, confirmations or edits are sent, and no user account is created. You can turn it off at any time.</string>
     <string name="settings_waze_consent_accept">Turn on</string>

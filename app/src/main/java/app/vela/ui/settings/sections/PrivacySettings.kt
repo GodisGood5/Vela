@@ -107,6 +107,17 @@ internal fun PrivacySettingsScreen(vm: app.vela.ui.map.MapViewModel, onBack: () 
         }
         Spacer(Modifier.height(8.dp))
         SettingsGroup {
+            val wazeHint = stringResource(R.string.settings_waze_alerts_hint)
+            val wazeCounts = stringResource(
+                R.string.settings_waze_alerts_status,
+                app.vela.ui.WazeAlerts.parsedCount.value,
+                app.vela.ui.WazeAlerts.cachedCount.value,
+                app.vela.ui.WazeAlerts.visibleCount.value,
+            )
+            val wazeError = stringResource(
+                R.string.settings_waze_alerts_error,
+                app.vela.ui.WazeAlerts.lastError.value ?: stringResource(R.string.settings_waze_alerts_no_error),
+            )
             app.vela.ui.settings.ToggleRow(
                 label = stringResource(R.string.settings_waze_alerts),
                 checked = app.vela.ui.WazeAlerts.enabled.value,
@@ -115,7 +126,7 @@ internal fun PrivacySettingsScreen(vm: app.vela.ui.map.MapViewModel, onBack: () 
                     else if (app.vela.ui.WazeAlerts.consented.value) app.vela.ui.WazeAlerts.setEnabled(context, true)
                     else wazeConsentOpen = true
                 },
-                hint = stringResource(R.string.settings_waze_alerts_hint),
+                hint = listOf(wazeHint, wazeCounts, wazeError).joinToString("\n"),
             )
         }
         if (wazeConsentOpen) {

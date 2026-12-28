@@ -41,13 +41,16 @@ object WazeFeed {
             store = backingStore,
             device = device,
             rotate = { app.vela.core.diag.DiagLog.shared?.record("waze_rotation", "Daily Waze pass rotation") },
+            onParsedAlerts = { WazeAlerts.parsedCount.value += it },
             onError = { error ->
                 val text = error.toString()
                 WazeAlerts.lastError.value = text
                 app.vela.core.diag.DiagLog.shared?.record("waze_error", error.javaClass.simpleName, text.take(160))
             },
         )
-        if (WazeAlerts.enabled.value) WazeAlerts.publish(backingStore.cachedAlerts())
+        val cached = backingStore.cachedAlerts()
+        WazeAlerts.cachedCount.value = cached.size
+        if (WazeAlerts.enabled.value) WazeAlerts.publish(cached)
     }
 
     @Synchronized
@@ -88,7 +91,9 @@ object WazeFeed {
                     val loc = synchronized(this@WazeFeed) { location }
                     val route = synchronized(this@WazeFeed) { routeSamples.toList() }
                     val activeClient = synchronized(this@WazeFeed) { client }
-                    if (v != null && loc != null && activeClient != null) {
+                    val activeStore = synchronized(this@WazeFeed) { store }
+                    if (v != null && loc != null && activeClient != null && activeStore != null) {
+                        WazeAlerts.parsedCount.value = 0
                         when (val result = activeClient.poll(v, loc, route)) {
                             is WazeResult.Success -> {
                                 WazeAlerts.lastError.value = null
@@ -96,6 +101,15 @@ object WazeFeed {
                             }
                             is WazeResult.Error -> Unit
                         }
+                        val cachedCount = activeStore.cachedAlerts().size
+                        WazeAlerts.cachedCount.value = cachedCount
+                        val now = System.currentTimeMillis()
+                        val visibleCount = WazeAlerts.alerts.value.count { it.isVisible(now) }
+                        WazeAlerts.visibleCount.value = visibleCount
+                        android.util.Log.i(
+                            "WazeRT",
+                            "poll: parsed=${WazeAlerts.parsedCount.value} cache=$cachedCount visible=$visibleCount",
+                        )
                         delay(Random.nextLong(45_000L, 75_001L))
                     } else delay(1_000L)
                 } else {

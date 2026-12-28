@@ -34,6 +34,7 @@ class WazeClient(
     private val session: WazeSession = WazeSession(device = device),
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val onError: (WazeError) -> Unit = {},
+    private val onParsedAlerts: (Int) -> Unit = {},
 ) {
     private val cloak = LocationCloak(defaultCloakSeed(device.installationId))
     private val dailyRotation = WazeDailyRotation(store) { rotate() }
@@ -56,6 +57,7 @@ class WazeClient(
             store.writePass(pass)
         }
         val result = session.query(pass, viewport, cloak.apply(location), routeSamples)
+        onParsedAlerts(result.parsedCount)
         val failure = result.failure
         if (failure != null) {
             val mapped = failure.toClientError()
@@ -72,6 +74,7 @@ class WazeClient(
                     return error(it.toClientError())
                 }
                 val retry = session.query(pass, viewport, cloak.apply(location), routeSamples)
+                onParsedAlerts(retry.parsedCount)
                 if (retry.failure == null) {
                     val merged = merge(store.cachedAlerts(), retry, nowMillis())
                     store.writeCachedAlerts(merged)
